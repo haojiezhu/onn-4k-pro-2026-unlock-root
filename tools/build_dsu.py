@@ -14,6 +14,7 @@ import sys
 import tarfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import host_build
 import onn2026 as o
 from tools.erofs_metadata import Metadata
 from tools.erofs_tools import check_erofs_tools
@@ -99,8 +100,7 @@ def build(args):
     slot = o.slot_profile(binding)
     progress("Checking the computer's EROFS tools...")
     check_erofs_tools(args.mkfs_erofs, args.fsck_erofs)
-    o.require(o.PROFILE["ndk_version"] in (args.ndk / "source.properties").read_text(),
-              "Use the recorded Android NDK revision")
+    compiler = host_build.check_ndk(args.ndk)
     o.require(o.digest(args.avbtool) == o.PROFILE["avbtool"]["sha256"], "AVB tool hash mismatch")
     public_key = args.adb_public_key.read_bytes()
     o.require(len(public_key.splitlines()) == 1 and b"PRIVATE" not in public_key,
@@ -129,7 +129,6 @@ def build(args):
               "ONN26_BOOTLOADER": profile["bootloader"], "ONN26_SLOT": args.slot}
     (out / "onn26_binding.h").write_text("".join(
         "#define " + k + " " + json.dumps(v) + "\n" for k, v in header.items()))
-    compiler = args.ndk / "toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi28-clang"
     command([compiler, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIE", "-pie",
              "-I", out, o.ROOT / "native/dsu_console.c", "-o", out / "onn26-su"], out / "native-build.log",
              "Compiling the temporary root helper")

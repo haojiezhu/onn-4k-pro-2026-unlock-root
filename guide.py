@@ -5,7 +5,6 @@ import json
 import os
 from pathlib import Path
 import platform
-import re
 import shutil
 import signal
 import subprocess
@@ -15,6 +14,7 @@ from types import SimpleNamespace
 import connection
 import diagnostics
 import dsu_recovery
+import host_build
 import onn2026 as o
 import root_workflow as flow
 from tools.erofs_tools import check_erofs_tools
@@ -70,12 +70,7 @@ def host_setup(args, ui):
         value = ui.ask("Enter the folder containing that NDK, or q to leave: ")
         o.require(value, "No Android NDK folder was selected")
         ndk = Path(value).expanduser()
-    o.require((ndk / "source.properties").is_file() and
-              re.search(r"^Pkg\.Revision\s*=\s*" + re.escape(o.PROFILE["ndk_version"]) + r"\s*$",
-                        (ndk / "source.properties").read_text(), re.M),
-              "That folder is not Android NDK " + o.PROFILE["ndk_version"])
-    compiler = ndk / "toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi28-clang"
-    o.require(compiler.is_file() and os.access(compiler, os.X_OK), "The NDK's Linux compiler is missing")
+    host_build.check_ndk(ndk)
     key = args.adb_public_key.expanduser().resolve()
     o.require(key.is_file(), "Authorize this computer for debugging first; its ADB public key is missing")
     contents = key.read_bytes()
@@ -161,6 +156,8 @@ class Backend:
         if phase == "patch":
             return o.prepare_root(device, values["stock_init_boot"], values["magisk_apk"])
         if phase == "build":
+            if self.args.ndk:
+                args.ndk = self.args.ndk.expanduser()
             return flow.build_dsu(device, args)
         if phase in ("stock_stage", "root_stage"):
             return flow.stage_dsu(device, args)
@@ -331,7 +328,7 @@ def add_parser(sub):
     parser.add_argument("--preview", action="store_true", help="Explain the steps without device access")
     parser.add_argument("--restart-dsu", action="store_true",
                         help="Review removal of temporary Android/uploads and start again; keep prior records and backups")
-    parser.add_argument("--ndk", type=Path, help="Optional NDK folder; otherwise detected or requested")
+    parser.add_argument("--ndk", type=Path, help="Select an NDK folder, including for a resumed build")
     parser.add_argument("--adb-public-key", type=Path, default=Path.home() / ".android/adbkey.pub")
     parser.add_argument("--mkfs-erofs", default="mkfs.erofs")
     parser.add_argument("--fsck-erofs", default="fsck.erofs")

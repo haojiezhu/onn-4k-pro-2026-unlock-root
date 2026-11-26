@@ -1,15 +1,42 @@
 """Supervise local firmware preparation, without changing device timeouts."""
 import os
+import re
 import signal
 import subprocess
 import time
 
+import diagnostics
 import onn2026 as o
 
 PROGRESS_PREFIX = "[build] "
 BUILD_TIMEOUT_SECONDS = 15 * 60
 CANCEL_GRACE_SECONDS = 2
 OUTPUT_TAIL_BYTES = 65536
+
+
+def check_ndk(ndk):
+    """Run the selected NDK's Android compiler and return its launcher path."""
+    version = o.PROFILE["ndk_version"]
+    repair = (f"Re-extract the Linux NDK with its symbolic links intact, or install NDK {version} "
+              f'through Android SDK Manager with\n  sdkmanager --install "ndk;{version}"')
+    version_file = ndk / "source.properties"
+    o.require(version_file.is_file(), f"Could not find source.properties in {ndk}. {repair}")
+    try:
+        properties = version_file.read_text(encoding="utf-8", errors="replace")
+    except OSError as error:
+        raise o.Stop(f"Could not read the NDK version in {ndk}. {repair}\n{error}") from error
+    o.require(re.search(rf"^Pkg\.Revision\s*=\s*{re.escape(version)}\s*$", properties, re.M),
+              f"Expected Android NDK {version} in {ndk}. {repair}")
+    compiler = ndk / "toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi28-clang"
+    try:
+        result = subprocess.run([compiler, "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True, errors="replace", timeout=10)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise o.Stop(f"Could not run the NDK compiler at {compiler}. {repair}\n{error}") from error
+    o.require(result.returncode == 0 and "clang version " in result.stdout,
+              f"The NDK compiler at {compiler} failed its version check (exit {result.returncode}). {repair}\n"
+              + diagnostics.readable(result.stdout.strip()))
+    return compiler
 
 
 def stop_process_group(process):

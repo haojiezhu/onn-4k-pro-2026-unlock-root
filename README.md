@@ -113,9 +113,20 @@ Some distributions supply older `erofs-utils` packages. The guide tests a small
 build and extraction before unlocking. If that check fails, follow the
 [host-tool upgrade instructions](docs/HOST_TOOLS.md).
 
-Install NDK **28.2.13676358** through Android SDK Manager. The guide looks in the
-usual SDK locations and asks for its folder if it cannot find it. It checks the
-tools before unlocking. The first matching firmware download is about 911 MB.
+Install NDK **28.2.13676358** through Android SDK Manager. From the command line, run
+
+```sh
+sdkmanager --install "ndk;28.2.13676358"
+```
+
+A standalone Linux NDK also works. Extract the archive with a tool that preserves
+symbolic links, such as Linux `unzip`. The guide looks in the usual SDK locations,
+asks for the NDK folder if needed, and runs its compiler before unlocking. If you
+installed a replacement in a different folder after a failed build, keep your
+existing `work/` folder and select the new NDK with
+`python3 onn2026.py guide --ndk /path/to/ndk`.
+
+The first matching firmware download is about 911 MB.
 
 ## Start the guided walkthrough
 
